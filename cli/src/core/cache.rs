@@ -54,6 +54,21 @@ pub fn get_codesrc_dir() -> Result<PathBuf> {
         .ok_or(Error::HomeDirNotFound)
 }
 
+/// Initialize a project-local cache at `<base>/.codesrc`. Writes a
+/// `.gitignore` that excludes all fetched sources from the parent
+/// repository's git status. Returns the absolute cache directory.
+pub fn init_local_cache(base: &Path) -> Result<PathBuf> {
+    let dir = base.join(CODESRC_DIR);
+    fs::create_dir_all(&dir)?;
+
+    let gitignore = dir.join(".gitignore");
+    if !gitignore.exists() {
+        fs::write(&gitignore, "*\n")?;
+    }
+
+    Ok(std::path::absolute(&dir).unwrap_or(dir))
+}
+
 pub fn get_repos_dir() -> Result<PathBuf> {
     Ok(get_codesrc_dir()?.join(REPOS_DIR))
 }
@@ -153,60 +168,61 @@ pub fn write_sources(packages: Vec<PackageEntry>, repos: Vec<RepoEntry>) -> Resu
     Ok(())
 }
 
-pub fn get_package_info(name: &str, registry: Registry) -> Result<Option<PackageEntry>> {
+/// All cached entries for a package name + registry. Multiple versions of
+/// the same package can be cached simultaneously.
+pub fn get_package_entries(name: &str, registry: Registry) -> Result<Vec<PackageEntry>> {
     let (packages, _) = list_sources()?;
     Ok(packages
         .into_iter()
-        .find(|p| p.name == name && p.registry == registry))
+        .filter(|p| p.name == name && p.registry == registry)
+        .collect())
 }
 
-pub fn get_repo_info(display_name: &str) -> Result<Option<RepoEntry>> {
+/// All cached refs for a repo display name (`host/owner/repo`).
+pub fn get_repo_entries(display_name: &str) -> Result<Vec<RepoEntry>> {
     let (_, repos) = list_sources()?;
-    Ok(repos.into_iter().find(|r| r.name == display_name))
+    Ok(repos
+        .into_iter()
+        .filter(|r| r.name == display_name)
+        .collect())
 }
 
-pub fn extract_repo_base_path(full_path: &str) -> String {
+/// `repos/<host>/<owner>/<repo>/<version>` — the on-disk directory unique to
+/// one cached version. Package paths may append a repo subdirectory beyond
+/// this; everything deeper belongs to the same version.
+pub fn extract_version_dir(full_path: &str) -> String {
     let parts: Vec<&str> = full_path.split('/').collect();
-    if parts.len() >= 4 && parts[0] == "repos" {
-        parts[..4].join("/")
+    if parts.len() >= 5 && parts[0] == "repos" {
+        parts[..5].join("/")
     } else {
         full_path.to_string()
     }
 }
 
-pub fn remove_package_source(name: &str, registry: Registry) -> Result<(bool, bool)> {
-    let (packages, _) = list_sources()?;
-    let pkg = match packages
+/// Remove the on-disk files for a single cached package entry. Returns
+/// `true` if a directory was removed. Skips deletion when another index
+/// entry still points inside the same version directory (e.g. monorepo
+/// packages sharing one clone).
+pub fn remove_package_entry(entry: &PackageEntry) -> Result<bool> {
+    let dir = extract_version_dir(&entry.path);
+
+    let (packages, repos) = list_sources()?;
+    let shared = packages
         .iter()
-        .find(|p| p.name == name && p.registry == registry)
-    {
-        Some(p) => p.clone(),
-        None => return Ok((false, false)),
-    };
+        .any(|p| p.path != entry.path && extract_version_dir(&p.path) == dir)
+        || repos.iter().any(|r| extract_version_dir(&r.path) == dir);
 
-    let pkg_repo_base = extract_repo_base_path(&pkg.path);
-
-    let others_use_same = packages.iter().any(|p| {
-        extract_repo_base_path(&p.path) == *pkg_repo_base
-            && !(p.name == name && p.registry == registry)
-    });
-
-    let mut repo_removed = false;
-
-    if !others_use_same {
-        let parts: Vec<&str> = pkg.path.split('/').collect();
-        if parts.len() >= 5 && parts[0] == "repos" {
-            let versioned = parts[..5].join("/");
-            let versioned_path = get_codesrc_dir()?.join(&versioned);
-            if versioned_path.exists() {
-                fs::remove_dir_all(&versioned_path)?;
-                repo_removed = true;
-                cleanup_empty_parent_dirs(&versioned)?;
-            }
-        }
+    if shared {
+        return Ok(false);
     }
 
-    Ok((true, repo_removed))
+    let full = get_codesrc_dir()?.join(&dir);
+    if !full.exists() {
+        return Ok(false);
+    }
+    fs::remove_dir_all(&full)?;
+    cleanup_empty_parent_dirs(&dir)?;
+    Ok(true)
 }
 
 pub fn remove_repo_source(display_name: &str, version: Option<&str>) -> Result<bool> {
@@ -304,12 +320,16 @@ mod tests {
     }
 
     #[test]
-    fn test_extract_repo_base_path() {
+    fn test_extract_version_dir() {
         assert_eq!(
-            extract_repo_base_path("repos/github.com/owner/repo/1.0.0/packages/sub"),
-            "repos/github.com/owner/repo".to_string()
+            extract_version_dir("repos/github.com/owner/repo/1.0.0/packages/sub"),
+            "repos/github.com/owner/repo/1.0.0".to_string()
         );
-        assert_eq!(extract_repo_base_path("other"), "other".to_string());
+        assert_eq!(
+            extract_version_dir("repos/github.com/owner/repo/1.0.0"),
+            "repos/github.com/owner/repo/1.0.0".to_string()
+        );
+        assert_eq!(extract_version_dir("other"), "other".to_string());
     }
 
     #[test]

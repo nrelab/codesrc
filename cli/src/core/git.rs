@@ -152,7 +152,7 @@ fn remove_git_dir(repo_path: &Path) {
     }
 }
 
-pub fn fetch_source(resolved: &ResolvedPackage) -> Result<FetchResult> {
+pub fn fetch_source(resolved: &ResolvedPackage, keep_git: bool) -> Result<FetchResult> {
     let display_name = get_repo_display_name(&resolved.repo_url).ok_or_else(|| {
         Error::Other(format!(
             "Could not parse repository URL: {}",
@@ -195,7 +195,9 @@ pub fn fetch_source(resolved: &ResolvedPackage) -> Result<FetchResult> {
         });
     }
 
-    remove_git_dir(&repo_path);
+    if !keep_git {
+        remove_git_dir(&repo_path);
+    }
 
     let mut rel = get_repo_relative_path(&display_name, &resolved.version);
     if let Some(ref dir) = resolved.repo_directory {
@@ -212,7 +214,7 @@ pub fn fetch_source(resolved: &ResolvedPackage) -> Result<FetchResult> {
     })
 }
 
-pub fn fetch_repo_source(resolved: &ResolvedRepo) -> Result<FetchResult> {
+pub fn fetch_repo_source(resolved: &ResolvedRepo, keep_git: bool) -> Result<FetchResult> {
     let repo_path = get_repo_path(&resolved.display_name, &resolved.git_ref)?;
 
     if repo_path.exists() {
@@ -244,7 +246,9 @@ pub fn fetch_repo_source(resolved: &ResolvedRepo) -> Result<FetchResult> {
         });
     }
 
-    remove_git_dir(&repo_path);
+    if !keep_git {
+        remove_git_dir(&repo_path);
+    }
 
     Ok(FetchResult {
         package: resolved.display_name.clone(),

@@ -38,6 +38,8 @@ cat $(codesrc path pypi:flask@3.0.0)/src/flask/app.py
 Options:
 - `--cwd <path>` — working directory for lockfile version resolution
 - `--verbose` — show progress during fetch
+- `--keep-git` — keep `.git` directories in fetched sources (default: removed after cloning)
+- `--local` — use `./.codesrc` in the current project instead of the global `~/.codesrc` cache (for `path`/`fetch`, the project directory is `--cwd` when given). The local cache writes its own `.gitignore` so fetched sources stay out of git status. `CODESRC_HOME` still applies when `--local` is not used.
 
 ### Fetch cose source
 
@@ -51,6 +53,7 @@ codesrc fetch pypi:requests crates:serde nrelab/next.js
 Options:
 - `--cwd <path>` — working directory for lockfile version resolution
 - `--quiet` / `-q` — suppress progress output
+- `--keep-git` — keep `.git` directories in fetched sources
 
 ### List cached sources
 
@@ -76,6 +79,9 @@ codesrc clean --repos    # only repos
 codesrc clean --npm      # only npm packages
 codesrc clean --pypi     # only PyPI packages
 codesrc clean --crates   # only crates.io packages
+codesrc clean --rubygems # only RubyGems packages
+codesrc clean --go       # only Go modules
+codesrc clean --nuget    # only NuGet packages
 ```
 
 ## Supported Registries
@@ -85,6 +91,9 @@ codesrc clean --crates   # only crates.io packages
 | npm | _(default)_ or `npm:` | `codesrc path zod` |
 | PyPI | `pypi:`, `pip:`, `python:` | `codesrc path pypi:requests` |
 | crates.io | `crates:`, `cargo:`, `rust:` | `codesrc path crates:serde` |
+| RubyGems | `gem:`, `ruby:`, `rubygems:` | `codesrc path gem:rails` |
+| Go modules | `go:`, `golang:`, `gomod:` | `codesrc path go:github.com/spf13/cobra` |
+| NuGet | `nuget:`, `dotnet:` | `codesrc path nuget:Newtonsoft.Json` |
 | GitHub | `owner/repo` or URL | `codesrc path nrelab/next.js` |
 | GitLab | `gitlab:` or URL | `codesrc path gitlab:owner/repo` |
 | Bitbucket | `bitbucket:` or URL | `codesrc path bitbucket:owner/repo` |

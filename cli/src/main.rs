@@ -8,6 +8,10 @@ use clap::{Parser, Subcommand};
 #[command(about = "Fetch cose source for packages to give coding agents deeper context")]
 #[command(version)]
 struct Cli {
+    /// Use ./.codesrc in the current project instead of the global cache
+    #[arg(long, global = true)]
+    local: bool,
+
     #[command(subcommand)]
     command: Option<Commands>,
 }
@@ -25,6 +29,9 @@ enum Commands {
         /// Suppress progress output
         #[arg(long, short)]
         quiet: bool,
+        /// Keep .git directories in fetched sources
+        #[arg(long)]
+        keep_git: bool,
     },
     /// Print the absolute path to cached source (fetches on cache miss)
     Path {
@@ -37,6 +44,9 @@ enum Commands {
         /// Show progress during fetch
         #[arg(long)]
         verbose: bool,
+        /// Keep .git directories in fetched sources
+        #[arg(long)]
+        keep_git: bool,
     },
     /// List all globally cached sources
     List {
@@ -68,24 +78,54 @@ enum Commands {
         /// Only remove crates.io packages
         #[arg(long)]
         crates: bool,
+        /// Only remove RubyGems packages
+        #[arg(long)]
+        rubygems: bool,
+        /// Only remove Go modules
+        #[arg(long)]
+        go: bool,
+        /// Only remove NuGet packages
+        #[arg(long)]
+        nuget: bool,
     },
 }
 
-fn main() {
-    let cli = Cli::parse();
+/// Point the cache at `./.codesrc` under the project directory when `--local`
+/// is passed. The project directory is the `--cwd` value for commands that
+/// accept one, otherwise the process working directory. Done by setting
+/// `CODESRC_HOME` so all cache accessors pick it up unchanged.
+fn use_local_cache(command: &Option<Commands>) -> core::error::Result<()> {
+    let Some(cmd) = command else {
+        return Ok(());
+    };
+    let cwd = match cmd {
+        Commands::Fetch { cwd, .. } | Commands::Path { cwd, .. } => cwd.as_deref(),
+        _ => None,
+    };
+    let dir = core::cache::init_local_cache(std::path::Path::new(cwd.unwrap_or(".")))?;
+    std::env::set_var("CODESRC_HOME", dir);
+    Ok(())
+}
 
-    let result = match cli.command {
+fn run(cli: Cli) -> core::error::Result<()> {
+    if cli.local {
+        use_local_cache(&cli.command)?;
+    }
+
+    match cli.command {
         Some(Commands::Fetch {
             packages,
             cwd,
             quiet,
-        }) => commands::fetch::run(&packages, cwd.as_deref(), quiet),
+            keep_git,
+        }) => commands::fetch::run(&packages, cwd.as_deref(), quiet, keep_git),
 
         Some(Commands::Path {
             packages,
             cwd,
             verbose,
-        }) => commands::path::run(&packages, cwd.as_deref(), verbose),
+            keep_git,
+        }) => commands::path::run(&packages, cwd.as_deref(), verbose, keep_git),
 
         Some(Commands::List { json }) => commands::list::run(json),
 
@@ -97,6 +137,9 @@ fn main() {
             npm,
             pypi,
             crates,
+            rubygems,
+            go,
+            nuget,
         }) => {
             let registry = if npm {
                 Some(core::registries::Registry::Npm)
@@ -104,6 +147,12 @@ fn main() {
                 Some(core::registries::Registry::PyPI)
             } else if crates {
                 Some(core::registries::Registry::Crates)
+            } else if rubygems {
+                Some(core::registries::Registry::RubyGems)
+            } else if go {
+                Some(core::registries::Registry::Go)
+            } else if nuget {
+                Some(core::registries::Registry::NuGet)
             } else {
                 None
             };
@@ -115,9 +164,13 @@ fn main() {
             Cli::parse_from(["codesrc", "--help"]);
             Ok(())
         }
-    };
+    }
+}
 
-    if let Err(e) = result {
+fn main() {
+    let cli = Cli::parse();
+
+    if let Err(e) = run(cli) {
         eprintln!("Error: {e}");
         std::process::exit(1);
     }

@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use crate::core::cache::{
-    get_absolute_path, get_package_info, get_repo_info, list_sources, now_iso, write_sources,
+    get_absolute_path, get_package_entries, get_repo_entries, list_sources, now_iso, write_sources,
     PackageEntry, RepoEntry,
 };
 use crate::core::error::{Error, Result};
@@ -28,15 +28,41 @@ fn log(verbose: bool, msg: &str) {
     }
 }
 
-fn ensure_package_cached(spec: &str, cwd: &str, verbose: bool) -> Result<FetchOutcome> {
+fn ensure_package_cached(
+    spec: &str,
+    cwd: &str,
+    verbose: bool,
+    keep_git: bool,
+) -> Result<FetchOutcome> {
     let parsed = parse_package_spec(spec);
     let registry = parsed.registry;
     let name = parsed.name.clone();
     let mut version = parsed.version.clone();
 
     if let Some(ref v) = version {
-        if let Some(existing) = get_package_info(&name, registry)? {
-            if existing.version == *v {
+        if let Some(existing) = get_package_entries(&name, registry)?
+            .into_iter()
+            .find(|e| e.version == *v)
+        {
+            return Ok(FetchOutcome {
+                path: get_absolute_path(&existing.path)?,
+                name: existing.name,
+                version: existing.version,
+                source_label: registry.label().to_string(),
+                from_cache: true,
+                warning: None,
+            });
+        }
+    }
+
+    if version.is_none() && registry == Registry::Npm {
+        let detected = detect_installed_version(&name, &PathBuf::from(cwd));
+        if let Some(v) = detected {
+            version = Some(v.clone());
+            if let Some(existing) = get_package_entries(&name, registry)?
+                .into_iter()
+                .find(|e| e.version == v)
+            {
                 return Ok(FetchOutcome {
                     path: get_absolute_path(&existing.path)?,
                     name: existing.name,
@@ -45,25 +71,6 @@ fn ensure_package_cached(spec: &str, cwd: &str, verbose: bool) -> Result<FetchOu
                     from_cache: true,
                     warning: None,
                 });
-            }
-        }
-    }
-
-    if version.is_none() && registry == Registry::Npm {
-        let detected = detect_installed_version(&name, &PathBuf::from(cwd));
-        if let Some(v) = detected {
-            version = Some(v.clone());
-            if let Some(existing) = get_package_info(&name, registry)? {
-                if existing.version == v {
-                    return Ok(FetchOutcome {
-                        path: get_absolute_path(&existing.path)?,
-                        name: existing.name,
-                        version: existing.version,
-                        source_label: registry.label().to_string(),
-                        from_cache: true,
-                        warning: None,
-                    });
-                }
             }
         }
     }
@@ -81,7 +88,7 @@ fn ensure_package_cached(spec: &str, cwd: &str, verbose: bool) -> Result<FetchOu
     let resolved = resolve_package(&pkg_spec)?;
     log(verbose, &format!("  → Cloning at {}...", resolved.git_tag));
 
-    let result = fetch_source(&resolved)?;
+    let result = fetch_source(&resolved, keep_git)?;
 
     if !result.success {
         return Err(Error::CloneFailed(format!(
@@ -102,10 +109,9 @@ fn ensure_package_cached(spec: &str, cwd: &str, verbose: bool) -> Result<FetchOu
         path: result.path.clone(),
         fetched_at: now_iso(),
     };
-    if let Some(idx) = packages
-        .iter()
-        .position(|p| p.name == entry.name && p.registry == entry.registry)
-    {
+    if let Some(idx) = packages.iter().position(|p| {
+        p.name == entry.name && p.registry == entry.registry && p.version == entry.version
+    }) {
         packages[idx] = entry.clone();
     } else {
         packages.push(entry.clone());
@@ -122,24 +128,25 @@ fn ensure_package_cached(spec: &str, cwd: &str, verbose: bool) -> Result<FetchOu
     })
 }
 
-fn ensure_repo_cached(spec: &str, verbose: bool) -> Result<FetchOutcome> {
+fn ensure_repo_cached(spec: &str, verbose: bool, keep_git: bool) -> Result<FetchOutcome> {
     let repo_spec =
         parse_repo_spec(spec).ok_or_else(|| Error::InvalidRepoSpec(spec.to_string()))?;
 
     let display = format!("{}/{}/{}", repo_spec.host, repo_spec.owner, repo_spec.repo);
 
     if let Some(ref r) = repo_spec.git_ref {
-        if let Some(existing) = get_repo_info(&display)? {
-            if existing.version == *r {
-                return Ok(FetchOutcome {
-                    path: get_absolute_path(&existing.path)?,
-                    name: existing.name,
-                    version: existing.version,
-                    source_label: repo_spec.host.clone(),
-                    from_cache: true,
-                    warning: None,
-                });
-            }
+        if let Some(existing) = get_repo_entries(&display)?
+            .into_iter()
+            .find(|e| e.version == *r)
+        {
+            return Ok(FetchOutcome {
+                path: get_absolute_path(&existing.path)?,
+                name: existing.name,
+                version: existing.version,
+                source_label: repo_spec.host.clone(),
+                from_cache: true,
+                warning: None,
+            });
         }
     }
 
@@ -150,7 +157,7 @@ fn ensure_repo_cached(spec: &str, verbose: bool) -> Result<FetchOutcome> {
     let resolved = resolve_repo(&repo_spec)?;
     log(verbose, &format!("  → Cloning at {}...", resolved.git_ref));
 
-    let result = fetch_repo_source(&resolved)?;
+    let result = fetch_repo_source(&resolved, keep_git)?;
 
     if !result.success {
         return Err(Error::CloneFailed(format!(
@@ -170,7 +177,10 @@ fn ensure_repo_cached(spec: &str, verbose: bool) -> Result<FetchOutcome> {
         path: result.path.clone(),
         fetched_at: now_iso(),
     };
-    if let Some(idx) = repos.iter().position(|r| r.name == entry.name) {
+    if let Some(idx) = repos
+        .iter()
+        .position(|r| r.name == entry.name && r.version == entry.version)
+    {
         repos[idx] = entry.clone();
     } else {
         repos.push(entry.clone());
@@ -189,10 +199,10 @@ fn ensure_repo_cached(spec: &str, verbose: bool) -> Result<FetchOutcome> {
 
 /// Ensure the given spec (package or repo) is cached locally, fetching it if
 /// necessary. Returns information about where it ended up on disk.
-pub fn ensure_cached(spec: &str, cwd: &str, verbose: bool) -> Result<FetchOutcome> {
+pub fn ensure_cached(spec: &str, cwd: &str, verbose: bool, keep_git: bool) -> Result<FetchOutcome> {
     if detect_input_type(spec) == "repo" {
-        ensure_repo_cached(spec, verbose)
+        ensure_repo_cached(spec, verbose, keep_git)
     } else {
-        ensure_package_cached(spec, cwd, verbose)
+        ensure_package_cached(spec, cwd, verbose, keep_git)
     }
 }

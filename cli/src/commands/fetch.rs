@@ -1,7 +1,7 @@
 use crate::core::error::{Error, Result};
 use crate::core::fetcher::ensure_cached;
 
-pub fn run(specs: &[String], cwd: Option<&str>, quiet: bool) -> Result<()> {
+pub fn run(specs: &[String], cwd: Option<&str>, quiet: bool, keep_git: bool) -> Result<()> {
     let cwd = cwd.unwrap_or(".");
 
     let mut fetched = 0u32;
@@ -9,7 +9,7 @@ pub fn run(specs: &[String], cwd: Option<&str>, quiet: bool) -> Result<()> {
     let mut had_errors = false;
 
     for spec in specs {
-        match ensure_cached(spec, cwd, !quiet) {
+        match ensure_cached(spec, cwd, !quiet, keep_git) {
             Ok(outcome) => {
                 if outcome.from_cache {
                     cached += 1;

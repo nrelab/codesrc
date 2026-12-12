@@ -14,6 +14,9 @@ pub fn run(json: bool) -> Result<()> {
         println!("  • npm:      codesrc fetch zod, codesrc fetch npm:react");
         println!("  • PyPI:     codesrc fetch pypi:requests");
         println!("  • crates:   codesrc fetch crates:serde");
+        println!("  • RubyGems: codesrc fetch gem:rails");
+        println!("  • Go:       codesrc fetch go:github.com/spf13/cobra");
+        println!("  • NuGet:    codesrc fetch nuget:Newtonsoft.Json");
         return Ok(());
     }
 
@@ -23,7 +26,14 @@ pub fn run(json: bool) -> Result<()> {
         return Ok(());
     }
 
-    let registries = [Registry::Npm, Registry::PyPI, Registry::Crates];
+    let registries = [
+        Registry::Npm,
+        Registry::PyPI,
+        Registry::Crates,
+        Registry::RubyGems,
+        Registry::Go,
+        Registry::NuGet,
+    ];
     let mut displayed_packages = false;
 
     for registry in &registries {

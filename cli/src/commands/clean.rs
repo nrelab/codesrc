@@ -1,7 +1,7 @@
 use std::fs;
 
 use crate::core::cache::{
-    cleanup_empty_dirs, extract_repo_base_path, get_codesrc_dir, get_repos_dir, list_sources,
+    cleanup_empty_dirs, extract_version_dir, get_codesrc_dir, get_repos_dir, list_sources,
     write_sources, PackageEntry, RepoEntry,
 };
 use crate::core::error::{Error, Result};
@@ -54,13 +54,13 @@ pub fn run(
     // Determine which on-disk paths to remove
     let pkg_paths: std::collections::HashSet<String> = packages_to_remove
         .iter()
-        .map(|p| extract_repo_base_path(&p.path))
+        .map(|p| extract_version_dir(&p.path))
         .collect();
     let repo_paths: std::collections::HashSet<String> =
         repos_to_remove.iter().map(|r| r.path.clone()).collect();
     let needed_paths: std::collections::HashSet<String> = remaining_packages
         .iter()
-        .map(|p| extract_repo_base_path(&p.path))
+        .map(|p| extract_version_dir(&p.path))
         .collect();
 
     let all_paths: std::collections::HashSet<String> =
