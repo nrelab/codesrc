@@ -1,0 +1,5 @@
+node_modules/
+.DS_Store
+
+# Rust build artifacts
+cli/target/

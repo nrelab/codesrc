@@ -1,0 +1,30 @@
+[package]
+name = "codesrc"
+version = "0.7.3"
+edition = "2021"
+description = "Fetch cose source for packages to give coding agents deeper context"
+license = "Apache-2.0"
+repository = "https://github.com/nrelab/codesrc"
+readme = "../README.md"
+keywords = ["cli", "source-code", "ai", "coding-agents"]
+categories = ["command-line-utilities", "development-tools"]
+
+[workspace]
+
+[dependencies]
+clap = { version = "4", features = ["derive"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls-webpki-roots", "blocking"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+dirs = "5.0"
+chrono = { version = "0.4", features = ["serde"] }
+regex = "1"
+url = "2"
+thiserror = "2"
+urlencoding = "2"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
