@@ -5,7 +5,7 @@ use clap::{Parser, Subcommand};
 
 #[derive(Parser)]
 #[command(name = "codesrc")]
-#[command(about = "Fetch cose source for packages to give coding agents deeper context")]
+#[command(about = "Fetch source code for packages to give coding agents deeper context")]
 #[command(version)]
 struct Cli {
     /// Use ./.codesrc in the current project instead of the global cache
@@ -18,7 +18,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Commands {
-    /// Fetch cose source for one or more packages or repos into the cache
+    /// Fetch source code for one or more packages or repos into the cache
     Fetch {
         /// Packages or repo specs (e.g., zod, pypi:requests, owner/repo)
         #[arg(required = true)]
@@ -32,6 +32,9 @@ enum Commands {
         /// Keep .git directories in fetched sources
         #[arg(long)]
         keep_git: bool,
+        /// Output machine-readable JSON
+        #[arg(long)]
+        json: bool,
     },
     /// Print the absolute path to cached source (fetches on cache miss)
     Path {
@@ -47,14 +50,29 @@ enum Commands {
         /// Keep .git directories in fetched sources
         #[arg(long)]
         keep_git: bool,
+        /// Output machine-readable JSON
+        #[arg(long)]
+        json: bool,
     },
     /// List all globally cached sources
     List {
         /// Output as JSON
         #[arg(long)]
         json: bool,
+        /// Filter by package/repository name or version
+        #[arg(long, value_name = "TEXT")]
+        filter: Option<String>,
+        /// Only list packages from this registry
+        #[arg(long, value_name = "REGISTRY")]
+        registry: Option<String>,
     },
-    /// Remove cached cose source for packages or repos
+    /// Show cache location and usage summary
+    Status {
+        /// Output machine-readable JSON
+        #[arg(long)]
+        json: bool,
+    },
+    /// Remove cached source code for packages or repos
     #[command(alias = "rm")]
     Remove {
         /// Packages or repos to remove
@@ -118,16 +136,24 @@ fn run(cli: Cli) -> core::error::Result<()> {
             cwd,
             quiet,
             keep_git,
-        }) => commands::fetch::run(&packages, cwd.as_deref(), quiet, keep_git),
+            json,
+        }) => commands::fetch::run(&packages, cwd.as_deref(), quiet, keep_git, json),
 
         Some(Commands::Path {
             packages,
             cwd,
             verbose,
             keep_git,
-        }) => commands::path::run(&packages, cwd.as_deref(), verbose, keep_git),
+            json,
+        }) => commands::path::run(&packages, cwd.as_deref(), verbose, keep_git, json),
 
-        Some(Commands::List { json }) => commands::list::run(json),
+        Some(Commands::List {
+            json,
+            filter,
+            registry,
+        }) => commands::list::run(json, filter.as_deref(), registry.as_deref()),
+
+        Some(Commands::Status { json }) => commands::status::run(json),
 
         Some(Commands::Remove { packages }) => commands::remove::run(&packages),
 
