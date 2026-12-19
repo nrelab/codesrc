@@ -3,3 +3,4 @@ pub mod fetch;
 pub mod list;
 pub mod path;
 pub mod remove;
+pub mod status;

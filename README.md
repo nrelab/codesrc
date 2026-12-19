@@ -1,6 +1,6 @@
 # codesrc
 
-Give coding agents access to any package's cose source. Resolves packages from registry APIs, shallow-clones at the correct version tag, and caches globally at `~/.codesrc/`.
+Give coding agents access to any package's source code. Resolves packages from registry APIs, shallow-clones at the correct version tag, and caches globally at `~/.codesrc/`.
 
 ## Install
 
@@ -28,6 +28,13 @@ Multiple packages at once:
 rg "parse" $(codesrc path zod react next)
 ```
 
+Machine-readable output:
+
+```bash
+codesrc path zod react --json
+codesrc fetch zod react --json
+```
+
 Specific versions:
 
 ```bash
@@ -41,7 +48,7 @@ Options:
 - `--keep-git` — keep `.git` directories in fetched sources (default: removed after cloning)
 - `--local` — use `./.codesrc` in the current project instead of the global `~/.codesrc` cache (for `path`/`fetch`, the project directory is `--cwd` when given). The local cache writes its own `.gitignore` so fetched sources stay out of git status. `CODESRC_HOME` still applies when `--local` is not used.
 
-### Fetch cose source
+### Fetch source code
 
 Pre-fetch one or more packages or repos into the cache without printing paths:
 
@@ -58,8 +65,17 @@ Options:
 ### List cached sources
 
 ```bash
-codesrc list          # human-readable
-codesrc list --json   # JSON output
+codesrc list                         # human-readable
+codesrc list --json                  # JSON output
+codesrc list --registry npm          # only npm packages
+codesrc list --filter "react"        # filter by name, version, or path
+```
+
+### Show cache status
+
+```bash
+codesrc status
+codesrc status --json
 ```
 
 ### Remove cached sources

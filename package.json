@@ -1,7 +1,7 @@
 {
   "name": "codesrc",
   "version": "0.7.3",
-  "description": "Fetch cose source for packages to give coding agents deeper context",
+  "description": "Fetch source code for packages to give coding agents deeper context",
   "type": "module",
   "engines": {
     "node": ">=24"

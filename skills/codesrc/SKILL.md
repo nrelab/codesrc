@@ -29,6 +29,8 @@ codesrc path owner/repo@canary   # repo at a branch/tag ref
 `path` prints one absolute path per spec and fetches on cache miss — it is the
 command you almost always want. `codesrc fetch` pre-warms the cache without
 printing paths; `codesrc list` / `codesrc remove` / `codesrc clean` manage it.
+Use `codesrc status` for cache location, counts, and disk usage.
+Append `--json` to `path`, `fetch`, `list`, or `status` for structured output.
 
 ## Spec syntax
 

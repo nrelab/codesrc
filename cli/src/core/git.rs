@@ -30,10 +30,6 @@ fn git_clone_output(args: &[&str]) -> std::io::Result<std::process::Output> {
         .output()
 }
 
-fn stderr_string(output: &std::process::Output) -> String {
-    String::from_utf8_lossy(&output.stderr).trim().to_string()
-}
-
 fn clone_at_tag(repo_url: &str, target: &Path, version: &str) -> CloneResult {
     let tags = [format!("v{version}"), version.to_string()];
     let target_str = target.to_string_lossy();
@@ -63,32 +59,11 @@ fn clone_at_tag(repo_url: &str, target: &Path, version: &str) -> CloneResult {
             }
         }
     }
-
-    let output = git_clone_output(&["clone", "--depth", "1", repo_url, &target_str]);
-
-    match output {
-        Ok(o) if o.status.success() => CloneResult {
-            success: true,
-            error: Some(format!(
-                "Could not find tag for version {version}, cloned default branch instead"
-            )),
-        },
-        Ok(o) => {
-            let stderr = stderr_string(&o);
-            let msg = if stderr.is_empty() {
-                "Failed to clone repository".to_string()
-            } else {
-                format!("Failed to clone repository: {stderr}")
-            };
-            CloneResult {
-                success: false,
-                error: Some(msg),
-            }
-        }
-        Err(e) => CloneResult {
-            success: false,
-            error: Some(format!("Failed to run git: {e}")),
-        },
+    CloneResult {
+        success: false,
+        error: Some(format!(
+            "Could not find tag \"v{version}\" or \"{version}\""
+        )),
     }
 }
 
@@ -117,31 +92,9 @@ fn clone_at_ref(repo_url: &str, target: &Path, git_ref: &str) -> CloneResult {
 
     let _ = fs::remove_dir_all(target);
 
-    let output = git_clone_output(&["clone", "--depth", "1", repo_url, &target_str]);
-
-    match output {
-        Ok(o) if o.status.success() => CloneResult {
-            success: true,
-            error: Some(format!(
-                "Could not find ref \"{git_ref}\", cloned default branch instead"
-            )),
-        },
-        Ok(o) => {
-            let stderr = stderr_string(&o);
-            let msg = if stderr.is_empty() {
-                "Failed to clone repository".to_string()
-            } else {
-                format!("Failed to clone repository: {stderr}")
-            };
-            CloneResult {
-                success: false,
-                error: Some(msg),
-            }
-        }
-        Err(e) => CloneResult {
-            success: false,
-            error: Some(format!("Failed to run git: {e}")),
-        },
+    CloneResult {
+        success: false,
+        error: Some(format!("Could not find ref \"{git_ref}\"")),
     }
 }
 
